@@ -102,7 +102,7 @@ static inline void SetMana2ModelCallbacks(CChara::CModel* model, void* work, ppp
     model->SetDrawMeshDLCallback(Mana2_DrawMeshDLCallback);
 }
 
-static int CreateWaterMesh(Vec* param_1, Vec* param_2, Vec2d* param_3, unsigned short* param_4, float param_5);
+static int CreateWaterMesh(Vec* positions, Vec* normals, Vec2d* texCoords, unsigned short* indices, float size);
 static int UpdateWaterMesh(VMana2* mana2);
 static int RenderWaterMesh(VMana2* mana2);
 static void CalculateNormal(VMana2* mana2);
@@ -484,7 +484,7 @@ static int UpdateWaterMesh(VMana2* mana2)
  * JP Address: TODO
  * JP Size: TODO
  */
-static int CreateWaterMesh(Vec* param_1, Vec* param_2, Vec2d* param_3, unsigned short* param_4, float param_5)
+static int CreateWaterMesh(Vec* positions, Vec* normals, Vec2d* texCoords, unsigned short* indices, float size)
 {
     float zero;
     float normalY;
@@ -496,38 +496,38 @@ static int CreateWaterMesh(Vec* param_1, Vec* param_2, Vec2d* param_3, unsigned 
     int indexOffset;
     int quadIndex;
     int rowBase;
-    Vec* positions;
+    Vec* posIt;
     int rowCount;
-    Vec* normals;
-    Vec2d* uvs;
+    Vec* normalIt;
+    Vec2d* uvIt;
     int colCount;
 
     normalY = 1.0f;
     zero = 0.0f;
     rowCount = 0;
     uvStep = 0.0625f;
-    radius = param_5 * 0.5f;
-    step = param_5 * uvStep;
+    radius = size * 0.5f;
+    step = size * uvStep;
     for (z = radius; z >= -radius; z -= step) {
         colCount = 0;
-        positions = param_1;
-        normals = param_2;
-        uvs = param_3;
+        posIt = positions;
+        normalIt = normals;
+        uvIt = texCoords;
         for (x = -radius; x <= radius; x += step) {
-            positions->x = x;
-            param_1 = positions + 1;
-            positions->y = zero;
-            param_2 = normals + 1;
-            param_3 = uvs + 1;
-            positions->z = z;
-            positions++;
-            normals->x = zero;
-            normals->y = normalY;
-            normals->z = zero;
-            normals++;
-            uvs->x = static_cast<float>(colCount) * uvStep;
-            uvs->y = static_cast<float>(rowCount) * uvStep;
-            uvs++;
+            posIt->x = x;
+            positions = posIt + 1;
+            posIt->y = zero;
+            normals = normalIt + 1;
+            texCoords = uvIt + 1;
+            posIt->z = z;
+            posIt++;
+            normalIt->x = zero;
+            normalIt->y = normalY;
+            normalIt->z = zero;
+            normalIt++;
+            uvIt->x = static_cast<float>(colCount) * uvStep;
+            uvIt->y = static_cast<float>(rowCount) * uvStep;
+            uvIt++;
             colCount = colCount + 1;
         }
         rowCount = rowCount + 1;
@@ -538,12 +538,12 @@ static int CreateWaterMesh(Vec* param_1, Vec* param_2, Vec2d* param_3, unsigned 
     do {
         quadIndex = rowBase;
         for (int col = 0; col < 16; col++, quadIndex++) {
-            param_4[indexOffset++] = quadIndex;
-            param_4[indexOffset++] = quadIndex + 1;
-            param_4[indexOffset++] = quadIndex + 18;
-            param_4[indexOffset++] = quadIndex + 18;
-            param_4[indexOffset++] = quadIndex + 17;
-            param_4[indexOffset++] = quadIndex;
+            indices[indexOffset++] = quadIndex;
+            indices[indexOffset++] = quadIndex + 1;
+            indices[indexOffset++] = quadIndex + 18;
+            indices[indexOffset++] = quadIndex + 18;
+            indices[indexOffset++] = quadIndex + 17;
+            indices[indexOffset++] = quadIndex;
         }
         rowCount = rowCount + 1;
         rowBase = rowBase + 0x11;
@@ -781,7 +781,7 @@ void CalcReflectionVector2(
  * JP Address: TODO
  * JP Size: TODO
  */
-void Mana2_BeforeDrawCallback(CChara::CModel*, void* param_2, void* param_3, float (*) [4], int)
+void Mana2_BeforeDrawCallback(CChara::CModel*, void* workPtr, void* stepPtr, float (*) [4], int)
 {
     VMana2* work;
     CChara::CModel* model;
@@ -806,8 +806,8 @@ void Mana2_BeforeDrawCallback(CChara::CModel*, void* param_2, void* param_3, flo
     CTexture* envTexture0;
     s32 i;
 
-    work = static_cast<VMana2*>(param_2);
-    pppMana2Step* step = static_cast<pppMana2Step*>(param_3);
+    work = static_cast<VMana2*>(workPtr);
+    pppMana2Step* step = static_cast<pppMana2Step*>(stepPtr);
     baseParaboloidTexObjs = work->m_baseParaboloidTexObjs;
     if (step->m_type == 0) {
         return;
@@ -1008,7 +1008,7 @@ void pppRenderMana2(pppMana2*, pppMana2Step*, _pppCtrlTable*)
  * JP Address: TODO
  * JP Size: TODO
  */
-void pppFrameMana2(pppMana2* pppMana2, pppMana2Step* param_2, _pppCtrlTable* param_3)
+void pppFrameMana2(pppMana2* pppMana2, pppMana2Step* step, _pppCtrlTable* ctrl)
 {
     u32 texBufferSize;
     CGObject* gObject;
@@ -1027,192 +1027,192 @@ void pppFrameMana2(pppMana2* pppMana2, pppMana2Step* param_2, _pppCtrlTable* par
     }
 
     gObject = (CGObject*)ppvMng->m_lookTarget;
-    mana2Work = GetMana2Work(pppMana2, param_3);
-    Mana2SetupBlock* setupBlock = GetMana2SetupBlock(pppMana2, param_3);
+    mana2Work = GetMana2Work(pppMana2, ctrl);
+    Mana2SetupBlock* setupBlock = GetMana2SetupBlock(pppMana2, ctrl);
     if (gObject == NULL) {
         return;
     }
 
     handle = GetCharaHandlePtr(gObject, 0);
     model = GetCharaModelPtr(handle);
-    param_2->m_rippleLevel = 0;
-    mana2Work->m_step = param_2;
+    step->m_rippleLevel = 0;
+    mana2Work->m_step = step;
     if (Game.m_currentMapId == 0x21) {
-        param_2->m_rippleLevel = 0;
+        step->m_rippleLevel = 0;
     }
 
-    SetMana2ModelCallbacks(model, mana2Work, param_2);
+    SetMana2ModelCallbacks(model, mana2Work, step);
 
     unsigned char reflectionAlpha = setupBlock->m_color.rgba[3];
     MaterialMan.SetReflectionAlpha(reflectionAlpha);
     mana2Work->m_waterAlpha = reflectionAlpha;
 
     if (reinterpret_cast<_pppPObject*>(pppMana2)->m_graphId == 0) {
-    mana2Work->m_object = gObject;
-    SetMana2ModelCallbacks(model, mana2Work, param_2);
-    mana2Work->m_sourceTextures[0] = GetTextureFromRSD(param_2->m_sourceTextureIds[0], ppvEnv);
-    mana2Work->m_sourceTextures[1] = GetTextureFromRSD(param_2->m_sourceTextureIds[1], ppvEnv);
-    mana2Work->m_sourceTextures[2] = GetTextureFromRSD(param_2->m_sourceTextureIds[2], ppvEnv);
-    mana2Work->m_sourceTextures[3] = GetTextureFromRSD(param_2->m_sourceTextureIds[3], ppvEnv);
-    mana2Work->m_sourceTextures[4] = GetTextureFromRSD(param_2->m_sourceTextureIds[4], ppvEnv);
-    mana2Work->m_sourceTextures[5] = GetTextureFromRSD(param_2->m_sourceTextureIds[5], ppvEnv);
-    mana2Work->m_envTexture0 = GetTextureFromRSD(param_2->m_envTextureId0, ppvEnv);
-    mana2Work->m_envTexture1 = GetTextureFromRSD(param_2->m_envTextureId1, ppvEnv);
+        mana2Work->m_object = gObject;
+        SetMana2ModelCallbacks(model, mana2Work, step);
+        mana2Work->m_sourceTextures[0] = GetTextureFromRSD(step->m_sourceTextureIds[0], ppvEnv);
+        mana2Work->m_sourceTextures[1] = GetTextureFromRSD(step->m_sourceTextureIds[1], ppvEnv);
+        mana2Work->m_sourceTextures[2] = GetTextureFromRSD(step->m_sourceTextureIds[2], ppvEnv);
+        mana2Work->m_sourceTextures[3] = GetTextureFromRSD(step->m_sourceTextureIds[3], ppvEnv);
+        mana2Work->m_sourceTextures[4] = GetTextureFromRSD(step->m_sourceTextureIds[4], ppvEnv);
+        mana2Work->m_sourceTextures[5] = GetTextureFromRSD(step->m_sourceTextureIds[5], ppvEnv);
+        mana2Work->m_envTexture0 = GetTextureFromRSD(step->m_envTextureId0, ppvEnv);
+        mana2Work->m_envTexture1 = GetTextureFromRSD(step->m_envTextureId1, ppvEnv);
 
-    if (mana2Work->m_sourceTexObjs == 0) {
-        mana2Work->m_sourceTexObjs =
-            static_cast<GXTexObj*>(pppMemAlloc(0xC0, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1D7));
-    }
-    if (mana2Work->m_generatedTexObj0 == 0) {
-        mana2Work->m_generatedTexObj0 =
-            static_cast<GXTexObj*>(pppMemAlloc(0x20, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1DD));
-    }
-    if (mana2Work->m_generatedTexObj1 == 0) {
-        mana2Work->m_generatedTexObj1 =
-            static_cast<GXTexObj*>(pppMemAlloc(0x20, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1E1));
-    }
+        if (mana2Work->m_sourceTexObjs == 0) {
+            mana2Work->m_sourceTexObjs =
+                static_cast<GXTexObj*>(pppMemAlloc(0xC0, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1D7));
+        }
+        if (mana2Work->m_generatedTexObj0 == 0) {
+            mana2Work->m_generatedTexObj0 =
+                static_cast<GXTexObj*>(pppMemAlloc(0x20, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1DD));
+        }
+        if (mana2Work->m_generatedTexObj1 == 0) {
+            mana2Work->m_generatedTexObj1 =
+                static_cast<GXTexObj*>(pppMemAlloc(0x20, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1E1));
+        }
 
-    texBufferSize = GXGetTexBufferSize(0x80, 0x80, GX_TF_RGB565, GX_FALSE, 0);
-    if (mana2Work->m_generatedTexture0 == 0) {
-        mana2Work->m_generatedTexture0 =
-            pppMemAlloc(texBufferSize, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1E9);
-    }
-    if (mana2Work->m_generatedTexture1 == 0) {
-        mana2Work->m_generatedTexture1 =
-            pppMemAlloc(texBufferSize, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1EB);
-    }
+        texBufferSize = GXGetTexBufferSize(0x80, 0x80, GX_TF_RGB565, GX_FALSE, 0);
+        if (mana2Work->m_generatedTexture0 == 0) {
+            mana2Work->m_generatedTexture0 =
+                pppMemAlloc(texBufferSize, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1E9);
+        }
+        if (mana2Work->m_generatedTexture1 == 0) {
+            mana2Work->m_generatedTexture1 =
+                pppMemAlloc(texBufferSize, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1EB);
+        }
 
-    GXInitTexObj(mana2Work->m_generatedTexObj0, mana2Work->m_generatedTexture0, 0x80, 0x80, GX_TF_RGB565, GX_REPEAT, GX_REPEAT, GX_FALSE);
-    GXInitTexObj(mana2Work->m_generatedTexObj1, mana2Work->m_generatedTexture1, 0x80, 0x80, GX_TF_RGB565, GX_REPEAT, GX_REPEAT, GX_FALSE);
+        GXInitTexObj(mana2Work->m_generatedTexObj0, mana2Work->m_generatedTexture0, 0x80, 0x80, GX_TF_RGB565, GX_REPEAT, GX_REPEAT, GX_FALSE);
+        GXInitTexObj(mana2Work->m_generatedTexObj1, mana2Work->m_generatedTexture1, 0x80, 0x80, GX_TF_RGB565, GX_REPEAT, GX_REPEAT, GX_FALSE);
 
-    if (mana2Work->m_baseParaboloidTexObjs == 0) {
-        mana2Work->m_baseParaboloidTexObjs =
-            static_cast<GXTexObj*>(pppMemAlloc(0xC0, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1F6));
-    }
-    dstBuffer = mana2Work->m_baseParaboloidTexObjs;
-    for (i = 0; i < 6; i++) {
-        memcpy(dstBuffer, &mana2Work->m_sourceTextures[i]->m_texObj, sizeof(GXTexObj));
-        dstBuffer = (void*)((char*)dstBuffer + 0x20);
-    }
+        if (mana2Work->m_baseParaboloidTexObjs == 0) {
+            mana2Work->m_baseParaboloidTexObjs =
+                static_cast<GXTexObj*>(pppMemAlloc(0xC0, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x1F6));
+        }
+        dstBuffer = mana2Work->m_baseParaboloidTexObjs;
+        for (i = 0; i < 6; i++) {
+            memcpy(dstBuffer, &mana2Work->m_sourceTextures[i]->m_texObj, sizeof(GXTexObj));
+            dstBuffer = (void*)((char*)dstBuffer + 0x20);
+        }
 
-    CTexture* envTexture0 = mana2Work->m_envTexture0;
-    CTexture* envTexture1 = mana2Work->m_envTexture1;
-    envTexture0->m_wrapMode = 0;
-    envTexture0->InitTexObj();
-    envTexture1->m_wrapMode = 0;
-    envTexture1->InitTexObj();
+        CTexture* envTexture0 = mana2Work->m_envTexture0;
+        CTexture* envTexture1 = mana2Work->m_envTexture1;
+        envTexture0->m_wrapMode = 0;
+        envTexture0->InitTexObj();
+        envTexture1->m_wrapMode = 0;
+        envTexture1->InitTexObj();
 
-    if (mana2Work->m_paraboloidMap == 0) {
-        mana2Work->m_paraboloidMap =
-            pppMemAlloc(0xA5E8, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x211);
-        genParaboloidMap(mana2Work->m_paraboloidMap, &mana2Work->m_paraboloidMapSize, 0x1E, GX_VTXFMT7);
-    }
+        if (mana2Work->m_paraboloidMap == 0) {
+            mana2Work->m_paraboloidMap =
+                pppMemAlloc(0xA5E8, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x211);
+            genParaboloidMap(mana2Work->m_paraboloidMap, &mana2Work->m_paraboloidMapSize, 0x1E, GX_VTXFMT7);
+        }
 
-    mesh = model->m_meshes;
-    if (mana2Work->m_positions == 0 && mana2Work->m_normals == 0 && mana2Work->m_waterHeightA == 0) {
-        for (meshIndex = 0; meshIndex < model->m_data->m_meshCount; meshIndex++) {
-            meshData = mesh->m_data;
+        mesh = model->m_meshes;
+        if (mana2Work->m_positions == 0 && mana2Work->m_normals == 0 && mana2Work->m_waterHeightA == 0) {
+            for (meshIndex = 0; meshIndex < model->m_data->m_meshCount; meshIndex++) {
+                meshData = mesh->m_data;
 
-            if (((param_2->m_type == 1) && strcmp(meshData->m_name, "obj5") == 0) ||
-                ((param_2->m_type == 2) && strcmp(meshData->m_name, "obj3") == 0) ||
-                ((param_2->m_type == 3) && strcmp(meshData->m_name, "obj1") == 0)) {
-                if (mana2Work->m_meshReflectionVec == 0) {
-                    mana2Work->m_meshReflectionVec =
-                        static_cast<Vec*>(pppMemAlloc(meshData->m_vertexCount * sizeof(Vec), ppvEnv->m_stagePtr,
-                                                      const_cast<char*>(s_pppMana2_cpp), 0x232));
-                    Vec* reflectionVec = mana2Work->m_meshReflectionVec;
+                if (((step->m_type == 1) && strcmp(meshData->m_name, "obj5") == 0) ||
+                    ((step->m_type == 2) && strcmp(meshData->m_name, "obj3") == 0) ||
+                    ((step->m_type == 3) && strcmp(meshData->m_name, "obj1") == 0)) {
+                    if (mana2Work->m_meshReflectionVec == 0) {
+                        mana2Work->m_meshReflectionVec =
+                            static_cast<Vec*>(pppMemAlloc(meshData->m_vertexCount * sizeof(Vec), ppvEnv->m_stagePtr,
+                                                          const_cast<char*>(s_pppMana2_cpp), 0x232));
+                        Vec* reflectionVec = mana2Work->m_meshReflectionVec;
+                        float zero = 0.0f;
+                        for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
+                            reflectionVec->z = zero;
+                            reflectionVec->y = zero;
+                            reflectionVec->x = zero;
+                            reflectionVec++;
+                        }
+                    }
+
+                    if (mana2Work->m_meshColors == 0) {
+                        mana2Work->m_meshColors =
+                            static_cast<GXColor*>(pppMemAlloc(meshData->m_vertexCount * sizeof(GXColor), ppvEnv->m_stagePtr,
+                                                              const_cast<char*>(s_pppMana2_cpp), 0x23B));
+                        u8* color = reinterpret_cast<u8*>(mana2Work->m_meshColors);
+                        for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
+                            color[0] = 0xFF;
+                            color[1] = 0xFF;
+                            color[2] = 0xFF;
+                            color[3] = 0xFF;
+                            color += 4;
+                        }
+                    }
+
+                    if (mana2Work->m_meshTexCoords == 0) {
+                        mana2Work->m_meshTexCoords =
+                            static_cast<S16Vec2d*>(pppMemAlloc(meshData->m_vertexCount * 6, ppvEnv->m_stagePtr,
+                                                               const_cast<char*>(s_pppMana2_cpp), 0x244));
+                        u16* texCoord = reinterpret_cast<u16*>(mana2Work->m_meshTexCoords);
+                        for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
+                            texCoord[1] = 0;
+                            texCoord[0] = 0;
+                            texCoord += 3;
+                        }
+                    }
+
+                    mana2Work->m_displayListCopies =
+                        static_cast<void**>(pppMemAlloc(meshData->m_displayListCount * sizeof(void*), ppvEnv->m_stagePtr,
+                                                        const_cast<char*>(s_pppMana2_cpp), 0x24B));
+                    CChara::CMesh::CDisplayList* displayList = meshData->m_displayLists;
+                    for (s32 dlIndex = meshData->m_displayListCount - 1; dlIndex >= 0; dlIndex--) {
+                        void* copiedDisplayList =
+                            pppMemAlloc(displayList->m_size, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x255);
+                        mana2Work->m_displayListCopies[dlIndex] = copiedDisplayList;
+                        mana2Work->m_displayListCopies[dlIndex] = reinterpret_cast<void*>(
+                            (reinterpret_cast<u32>(mana2Work->m_displayListCopies[dlIndex]) + 0x1F) & 0xFFFFFFE0);
+                        mana2Work->m_displayListSize = displayList->m_size;
+                        memcpy(mana2Work->m_displayListCopies[dlIndex], displayList->m_data, displayList->m_size);
+                        DCFlushRange(mana2Work->m_displayListCopies[dlIndex], displayList->m_size);
+                        gUtil.ReWriteDisplayList(mana2Work->m_displayListCopies[dlIndex], displayList->m_size, 1);
+                        displayList++;
+                    }
+                }
+
+                if (((step->m_type == 1) && strcmp(meshData->m_name, "obj4") == 0) ||
+                    ((step->m_type == 2) && strcmp(meshData->m_name, "obj2") == 0)) {
+                    mana2Work->m_positions = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26A));
+                    mana2Work->m_normals = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26B));
+                    mana2Work->m_colors = static_cast<GXColor*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26C));
+                    mana2Work->m_texCoord0 = static_cast<Vec2d*>(pppMemAlloc(0x908, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26D));
+                    mana2Work->m_texCoord1 = static_cast<Vec2d*>(pppMemAlloc(0x908, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26E));
+                    mana2Work->m_waterHeightA = static_cast<float*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26F));
+                    mana2Work->m_waterHeightB = static_cast<float*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x270));
+                    mana2Work->m_indices = static_cast<u16*>(pppMemAlloc(0xC00, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x271));
+                    mana2Work->m_reflectionVec = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x272));
+
+                    float* waterHeightA = mana2Work->m_waterHeightA;
+                    float* waterHeightB = mana2Work->m_waterHeightB;
                     float zero = 0.0f;
-                    for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
-                        reflectionVec->z = zero;
-                        reflectionVec->y = zero;
-                        reflectionVec->x = zero;
-                        reflectionVec++;
+                    for (vertexIndex = 0; vertexIndex < 0x121; vertexIndex++) {
+                        waterHeightA[vertexIndex] = zero;
+                        waterHeightB[vertexIndex] = zero;
                     }
+
+                    CreateWaterMesh(mana2Work->m_positions, mana2Work->m_normals, mana2Work->m_texCoord0,
+                                    mana2Work->m_indices, step->m_waterScale);
                 }
 
-                if (mana2Work->m_meshColors == 0) {
-                    mana2Work->m_meshColors =
-                        static_cast<GXColor*>(pppMemAlloc(meshData->m_vertexCount * sizeof(GXColor), ppvEnv->m_stagePtr,
-                                                          const_cast<char*>(s_pppMana2_cpp), 0x23B));
-                    u8* color = reinterpret_cast<u8*>(mana2Work->m_meshColors);
-                    for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
-                        color[0] = 0xFF;
-                        color[1] = 0xFF;
-                        color[2] = 0xFF;
-                        color[3] = 0xFF;
-                        color += 4;
-                    }
-                }
-
-                if (mana2Work->m_meshTexCoords == 0) {
-                    mana2Work->m_meshTexCoords =
-                        static_cast<S16Vec2d*>(pppMemAlloc(meshData->m_vertexCount * 6, ppvEnv->m_stagePtr,
-                                                           const_cast<char*>(s_pppMana2_cpp), 0x244));
-                    u16* texCoord = reinterpret_cast<u16*>(mana2Work->m_meshTexCoords);
-                    for (vertexIndex = 0; vertexIndex < meshData->m_vertexCount; vertexIndex++) {
-                        texCoord[1] = 0;
-                        texCoord[0] = 0;
-                        texCoord += 3;
-                    }
-                }
-
-                mana2Work->m_displayListCopies =
-                    static_cast<void**>(pppMemAlloc(meshData->m_displayListCount * sizeof(void*), ppvEnv->m_stagePtr,
-                                                    const_cast<char*>(s_pppMana2_cpp), 0x24B));
-                CChara::CMesh::CDisplayList* displayList = meshData->m_displayLists;
-                for (s32 dlIndex = meshData->m_displayListCount - 1; dlIndex >= 0; dlIndex--) {
-                    void* copiedDisplayList =
-                        pppMemAlloc(displayList->m_size, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x255);
-                    mana2Work->m_displayListCopies[dlIndex] = copiedDisplayList;
-                    mana2Work->m_displayListCopies[dlIndex] = reinterpret_cast<void*>(
-                        (reinterpret_cast<u32>(mana2Work->m_displayListCopies[dlIndex]) + 0x1F) & 0xFFFFFFE0);
-                    mana2Work->m_displayListSize = displayList->m_size;
-                    memcpy(mana2Work->m_displayListCopies[dlIndex], displayList->m_data, displayList->m_size);
-                    DCFlushRange(mana2Work->m_displayListCopies[dlIndex], displayList->m_size);
-                    gUtil.ReWriteDisplayList(mana2Work->m_displayListCopies[dlIndex], displayList->m_size, 1);
-                    displayList++;
-                }
+                mesh++;
             }
+        }
 
-            if (((param_2->m_type == 1) && strcmp(meshData->m_name, "obj4") == 0) ||
-                ((param_2->m_type == 2) && strcmp(meshData->m_name, "obj2") == 0)) {
-                mana2Work->m_positions = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26A));
-                mana2Work->m_normals = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26B));
-                mana2Work->m_colors = static_cast<GXColor*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26C));
-                mana2Work->m_texCoord0 = static_cast<Vec2d*>(pppMemAlloc(0x908, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26D));
-                mana2Work->m_texCoord1 = static_cast<Vec2d*>(pppMemAlloc(0x908, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26E));
-                mana2Work->m_waterHeightA = static_cast<float*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x26F));
-                mana2Work->m_waterHeightB = static_cast<float*>(pppMemAlloc(0x484, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x270));
-                mana2Work->m_indices = static_cast<u16*>(pppMemAlloc(0xC00, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x271));
-                mana2Work->m_reflectionVec = static_cast<Vec*>(pppMemAlloc(0xD8C, ppvEnv->m_stagePtr, const_cast<char*>(s_pppMana2_cpp), 0x272));
-
-                float* waterHeightA = mana2Work->m_waterHeightA;
-                float* waterHeightB = mana2Work->m_waterHeightB;
-                float zero = 0.0f;
-                for (vertexIndex = 0; vertexIndex < 0x121; vertexIndex++) {
-                    waterHeightA[vertexIndex] = zero;
-                    waterHeightB[vertexIndex] = zero;
-                }
-
-                CreateWaterMesh(mana2Work->m_positions, mana2Work->m_normals, mana2Work->m_texCoord0,
-                                mana2Work->m_indices, param_2->m_waterScale);
+        if (step->m_type == 1 || step->m_type == 2) {
+            float* waterHeightA = mana2Work->m_waterHeightA;
+            float rippleHeight = step->m_rippleHeight;
+            if (waterHeightA != 0) {
+                waterHeightA[0x90] = rippleHeight;
             }
-
-            mesh++;
         }
     }
 
-    if (param_2->m_type == 1 || param_2->m_type == 2) {
-        float* waterHeightA = mana2Work->m_waterHeightA;
-        float rippleHeight = param_2->m_rippleHeight;
-        if (waterHeightA != 0) {
-            waterHeightA[0x90] = rippleHeight;
-        }
-    }
-    }
-
-    if (param_2->m_type != 0) {
-        if (param_2->m_type == 1 || param_2->m_type == 2) {
+    if (step->m_type != 0) {
+        if (step->m_type == 1 || step->m_type == 2) {
             UpdateWaterMesh(mana2Work);
         }
 
@@ -1220,9 +1220,9 @@ void pppFrameMana2(pppMana2* pppMana2, pppMana2Step* param_2, _pppCtrlTable* par
         for (meshIndex = 0; meshIndex < model->m_data->m_meshCount; meshIndex++) {
             meshData = mesh->m_data;
 
-            if (((param_2->m_type == 1) && strcmp(meshData->m_name, "obj5") == 0) ||
-                ((param_2->m_type == 2) && strcmp(meshData->m_name, "obj3") == 0) ||
-                ((param_2->m_type == 3) && strcmp(meshData->m_name, "obj1") == 0)) {
+            if (((step->m_type == 1) && strcmp(meshData->m_name, "obj5") == 0) ||
+                ((step->m_type == 2) && strcmp(meshData->m_name, "obj3") == 0) ||
+                ((step->m_type == 3) && strcmp(meshData->m_name, "obj1") == 0)) {
                 for (s32 dlIndex = meshData->m_displayListCount - 1; dlIndex >= 0; dlIndex--) {
                     CalcReflectionVector2(
                         mana2Work->m_meshReflectionVec, meshData->m_vertices, meshData->m_normals,
@@ -1247,7 +1247,7 @@ void pppFrameMana2(pppMana2* pppMana2, pppMana2Step* param_2, _pppCtrlTable* par
  * JP Address: TODO
  * JP Size: TODO
  */
-void pppDestructMana2(pppMana2* pppMana2, _pppCtrlTable* param_2)
+void pppDestructMana2(pppMana2* pppMana2, _pppCtrlTable* ctrl)
 {
     VMana2* work;
     CGObject* gObject;
@@ -1258,7 +1258,7 @@ void pppDestructMana2(pppMana2* pppMana2, _pppCtrlTable* param_2)
     u32 i;
     u32 j;
 
-    work = GetMana2Work(pppMana2, param_2);
+    work = GetMana2Work(pppMana2, ctrl);
     MaterialMan.ClearManaParaboloidTexObjs();
 
     if (work->m_generatedTexObj0 != NULL) {
@@ -1398,14 +1398,14 @@ void pppDestructMana2(pppMana2* pppMana2, _pppCtrlTable* param_2)
  * JP Address: TODO
  * JP Size: TODO
  */
-void pppConstructMana2(pppMana2* pppMana2, _pppCtrlTable* param_2)
+void pppConstructMana2(pppMana2* pppMana2, _pppCtrlTable* ctrl)
 {
     CGObject* gObject;
     CCharaPcs::CHandle* handle;
     CChara::CModel* model;
     VMana2* work;
 
-    work = GetMana2Work(pppMana2, param_2);
+    work = GetMana2Work(pppMana2, ctrl);
     gObject = (CGObject*)ppvMng->m_lookTarget;
     gObject->m_alphaTarget = 0.99999f;
 
